@@ -1,0 +1,42 @@
+# ============================================================
+# Stage 1: Build the React app using Node.js
+# ============================================================
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copy package files first (layer caching —
+# npm install only re-runs when package.json changes)
+COPY BARBER-FRONTEND-main/package.json BARBER-FRONTEND-main/package-lock.json ./
+
+# Disable SSL verification (needed in some corporate/restricted networks)
+RUN npm config set strict-ssl false
+
+# Install dependencies
+RUN npm install --legacy-peer-deps
+
+# Copy the rest of the frontend source code
+COPY BARBER-FRONTEND-main/ .
+
+# Build the production bundle (outputs to /app/dist)
+RUN npm run build
+
+# ============================================================
+# Stage 2: Serve the built app with Nginx
+# ============================================================
+FROM nginx:alpine
+
+# Remove default Nginx config
+RUN rm /etc/nginx/conf.d/default.conf
+
+# Copy our custom Nginx config (handles SPA routing + API proxy)
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+# Copy the built React app from Stage 1
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+# Expose port 80
+EXPOSE 80
+
+# Start Nginx in foreground
+CMD ["nginx", "-g", "daemon off;"]

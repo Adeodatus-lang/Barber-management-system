@@ -1,0 +1,76 @@
+services:
+
+  # PostgreSQL 17 Database
+  postgres:
+    image: postgres:17-alpine
+    container_name: bms-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: barber_management_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "coding123#"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    networks:
+      - bms-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d barber_management_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Spring Boot Backend
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bms-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/barber_management_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: "coding123#"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SERVER_PORT: "8080"
+      JWT_SECRET: BarberManagementSystemSecretKey2026SuperSecureKeyForJWTTokenGeneration
+      JWT_EXPIRATION: "86400000"
+      OTP_EXPIRY_MINUTES: "10"
+    ports:
+      - "8080:8080"
+    networks:
+      - bms-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/api/services || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 120s
+      retries: 5
+
+  # React Frontend served by Nginx
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: bms-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    networks:
+      - bms-network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  bms-network:
+    driver: bridge
